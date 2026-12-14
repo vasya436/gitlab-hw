@@ -36,6 +36,80 @@
 ![UI‑скриншот 02: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot02.png)
 
 
+Манифест `deployment.yaml`:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-multitool
+  labels:
+    app: nginx-multitool
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx-multitool
+  template:
+    metadata:
+      labels:
+        app: nginx-multitool
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+          ports:
+            - containerPort: 80
+        - name: multitool
+          image: wbitt/network-multitool:latest
+          env:
+            - name: HTTP_PORT
+              value: "8080"
+            - name: HTTPS_PORT
+              value: "8443"
+          ports:
+            - containerPort: 8080
+```
+## Манифест Service
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-multitool-svc
+spec:
+  selector:
+    app: nginx-multitool
+  ports:
+    - name: nginx-web
+      port: 80
+      targetPort: 80
+    - name: multitool-web
+      port: 8080
+      targetPort: 8080
+```
+
+## Манифест Pod
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: multitool-test
+spec:
+  containers:
+    - name: multitool
+      image: wbitt/network-multitool:latest
+      env:
+        - name: HTTP_PORT
+          value: "1180"
+        - name: HTTPS_PORT
+          value: "11443"
+      command: ["sleep", "infinity"]
+```
+
+
+
 ### Задание 2. Создать Deployment и обеспечить старт основного контейнера при выполнении условий
 
 1. Создать Deployment приложения nginx и обеспечить старт контейнера только после того, как будет запущен сервис этого приложения.
@@ -50,3 +124,49 @@
 ![UI‑скриншот 04: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot04.png)
 
 ![UI‑скриншот 06: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot06.png)
+
+## Манифест Deployment
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-with-init
+  labels:
+    app: nginx-with-init
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx-with-init
+  template:
+    metadata:
+      labels:
+        app: nginx-with-init
+    spec:
+      initContainers:
+        - name: init-busybox
+          image: busybox:latest
+          command: ['sh', '-c', 'until nslookup nginx-svc; do echo "Сервис ещё не запущен, жду..."; sleep 2; done']
+      containers:
+        - name: nginx
+          image: nginx:latest
+          ports:
+            - containerPort: 80
+```
+
+## Манифест Service
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-svc
+spec:
+  selector:
+    app: nginx-with-init
+  ports:
+    - name: web
+      port: 80
+      targetPort: 80
+```
