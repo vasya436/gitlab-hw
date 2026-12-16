@@ -1,172 +1,82 @@
-# Домашнее задание к занятию «Запуск приложений в K8S» - Василий Ткаченко
+# Домашнее задание к занятию «Сетевое взаимодействие в Kubernetes» - Василий Ткаченко
+
+### Примерное время выполнения задания
+
+120 минут
 
 ### Цель задания
 
-В тестовой среде для работы с Kubernetes, установленной в предыдущем ДЗ, необходимо развернуть Deployment с приложением, состоящим из нескольких контейнеров, и масштабировать его.
+Научиться настраивать доступ к приложениям в Kubernetes:
+- Внутри кластера через **Service** (ClusterIP, NodePort).
+- Снаружи кластера через **Ingress**.
+
+Это задание поможет вам освоить базовые принципы сетевого взаимодействия в Kubernetes — ключевого навыка для работы с кластерами.
+На практике Service и Ingress используются для доступа к приложениям, балансировки нагрузки и маршрутизации трафика. Понимание этих механизмов поможет вам упростить управление сервисами в рабочих окружениях и снизит риски ошибок при развёртывании.
 
 ------
 
-### Чеклист готовности к домашнему заданию
-
-1. Установленное k8s-решение (например, MicroK8S).
-2. Установленный локальный kubectl.
-3. Редактор YAML-файлов с подключённым git-репозиторием.
+## **Подготовка**
+### **Чеклист готовности**
+- Установлен Kubernetes (MicroK8S, Minikube или другой).
+- Установлен `kubectl`.
+- Редактор для YAML-файлов (VS Code, Vim и др.).
 
 ------
 
-### Инструменты и дополнительные материалы, которые пригодятся для выполнения задания
+### Инструменты, которые пригодятся для выполнения задания
+
+1. [Инструкция](https://microk8s.io/docs/getting-started) по установке MicroK8S.
+2. [Инструкция](https://minikube.sigs.k8s.io/docs/start/?arch=%2Fwindows%2Fx86-64%2Fstable%2F.exe+download) по установке Minikube. 
+3. [Инструкция](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/)по установке kubectl.
+4. [Инструкция](https://marketplace.visualstudio.com/items?itemName=ms-kubernetes-tools.vscode-kubernetes-tools) по установке VS Code
+
+### Дополнительные материалы, которые пригодятся для выполнения задания
 
 1. [Описание](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) Deployment и примеры манифестов.
-2. [Описание](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) Init-контейнеров.
-3. [Описание](https://github.com/wbitt/Network-MultiTool) Multitool.
+2. [Описание](https://kubernetes.io/docs/concepts/services-networking/service/) Описание Service.
+3. [Описание](https://kubernetes.io/docs/concepts/services-networking/ingress/) Ingress.
+4. [Описание](https://github.com/wbitt/Network-MultiTool) Multitool.
 
 ------
 
-### Задание 1. Создать Deployment и обеспечить доступ к репликам приложения из другого Pod
+## **Задание 1: Настройка Service (ClusterIP и NodePort)**
+### **Задача**
+Развернуть приложение из двух контейнеров (`nginx` и `multitool`) и обеспечить доступ к ним:
+- Внутри кластера через **ClusterIP**.
+- Снаружи через **NodePort**.
 
-1. Создать Deployment приложения, состоящего из двух контейнеров — nginx и multitool. Решить возникшую ошибку.
-2. После запуска увеличить количество реплик работающего приложения до 2.
-3. Продемонстрировать количество подов до и после масштабирования.
-4. Создать Service, который обеспечит доступ до реплик приложений из п.1.
-5. Создать отдельный Pod с приложением multitool и убедиться с помощью `curl`, что из пода есть доступ до приложений из п.1.
-
-------
-![UI‑скриншот 01: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot01.png)
-
-![UI‑скриншот 02: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot02.png)
-
-
-Манифест `deployment.yaml`:
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nginx-multitool
-  labels:
-    app: nginx-multitool
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: nginx-multitool
-  template:
-    metadata:
-      labels:
-        app: nginx-multitool
-    spec:
-      containers:
-        - name: nginx
-          image: nginx:latest
-          ports:
-            - containerPort: 80
-        - name: multitool
-          image: wbitt/network-multitool:latest
-          env:
-            - name: HTTP_PORT
-              value: "8080"
-            - name: HTTPS_PORT
-              value: "8443"
-          ports:
-            - containerPort: 8080
+### **Шаги выполнения**
+1. **Создать Deployment** с двумя контейнерами:
+   - `nginx` (порт `80`).
+   - `multitool` (порт `8080`).
+   - Количество реплик: `3`.
+2. **Создать Service типа ClusterIP**, который:
+   - Открывает `nginx` на порту `9001`.
+   - Открывает `multitool` на порту `9002`.
+3. **Проверить доступность** изнутри кластера:
+```bash
+ kubectl run test-pod --image=wbitt/network-multitool --rm -it -- sh
+ curl <service-name>:9001 # Проверить nginx
+ curl <service-name>:9002 # Проверить multitool
 ```
-## Манифест Service
+4. **Создать Service типа NodePort** для доступа к `nginx` снаружи.
+5. **Проверить доступ** с локального компьютера:
+```bash
+ curl <node-ip>:<node-port>
+   ```
+ или через браузер.
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: nginx-multitool-svc
-spec:
-  selector:
-    app: nginx-multitool
-  ports:
-    - name: nginx-web
-      port: 80
-      targetPort: 80
-    - name: multitool-web
-      port: 8080
-      targetPort: 8080
-```
+### **Что сдать на проверку**
+- Манифесты:
+  - `deployment-multi-container.yaml`
+  - `service-clusterip.yaml`
+  - `service-nodeport.yaml`
+- Скриншоты проверки доступа (`curl` или браузер).
 
-## Манифест Pod
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: multitool-test
-spec:
-  containers:
-    - name: multitool
-      image: wbitt/network-multitool:latest
-      env:
-        - name: HTTP_PORT
-          value: "1180"
-        - name: HTTPS_PORT
-          value: "11443"
-      command: ["sleep", "infinity"]
-```
+  ![Таблица users внутри шарда 01](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table01.png)
+  ![Таблица users внутри шарда 02](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table02.png)
+  ![Таблица users внутри шарда 03](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table03.png)
+  ![Таблица users внутри шарда 04](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table04.png)
 
 
-
-### Задание 2. Создать Deployment и обеспечить старт основного контейнера при выполнении условий
-
-1. Создать Deployment приложения nginx и обеспечить старт контейнера только после того, как будет запущен сервис этого приложения.
-2. Убедиться, что nginx не стартует. В качестве Init-контейнера взять busybox.
-3. Создать и запустить Service. Убедиться, что Init запустился.
-4. Продемонстрировать состояние пода до и после запуска сервиса.
-
-------
-
-![UI‑скриншот 03: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot03.png)
-
-![UI‑скриншот 04: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot04.png)
-
-![UI‑скриншот 06: интерфейс системы шардирования](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-screenshot06.png)
-
-## Манифест Deployment
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nginx-with-init
-  labels:
-    app: nginx-with-init
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: nginx-with-init
-  template:
-    metadata:
-      labels:
-        app: nginx-with-init
-    spec:
-      initContainers:
-        - name: init-busybox
-          image: busybox:latest
-          command: ['sh', '-c', 'until nslookup nginx-svc; do echo "Сервис ещё не запущен, жду..."; sleep 2; done']
-      containers:
-        - name: nginx
-          image: nginx:latest
-          ports:
-            - containerPort: 80
-```
-
-## Манифест Service
-
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: nginx-svc
-spec:
-  selector:
-    app: nginx-with-init
-  ports:
-    - name: web
-      port: 80
-      targetPort: 80
-```
+---
