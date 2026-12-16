@@ -253,3 +253,139 @@ spec:
 ```
 ![Таблица users внутри шарда 05](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table05.png)
 
+# Deployment: frontend
+
+Deployment с nginx для фронтенда, две реплики для наглядной балансировки.
+
+## Манифест
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  replicas: 2                      # можно и 1, но 2 — так реально увидеть балансировку
+  selector:
+    matchLabels:
+      app: frontend                # должен совпадать с лейблом ниже
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+          ports:
+            - containerPort: 80
+```
+# Deployment: backend
+
+Deployment с network-multitool для бэкенда, две реплики.
+
+## Манифест
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: multitool
+          image: wbitt/network-multitool:latest
+          env:
+            - name: HTTP_PORT       # переводим веб-сервер multitool на порт 8080
+              value: "8080"
+          ports:
+            - containerPort: 8080   # должно совпадать с HTTP_PORT
+```
+# Service: frontend-service
+
+ClusterIP-сервис для доступа к подам `frontend` внутри кластера.
+
+## Манифест
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend                  # лейблы подов, куда отправлять трафик
+  ports:
+    - name: http
+      port: 80                     # порт, по которому к сервису обращаются внутри кластера
+      targetPort: 80               # порт, на котором слушает nginx в контейнере
+```
+
+# Service: backend-service
+
+ClusterIP-сервис для доступа к подам `backend` внутри кластера.
+
+## Манифест
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 80                     # снаружи сервис «виден» как порт 80
+      targetPort: 8080             # а внутри контейнера multitool слушает 8080
+```
+
+# Ingress: example-ingress
+
+Маршрутизация внешних запросов: корень `/` — на фронтенд, путь `/api` — на бэкенд.
+
+## Манифест
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: example-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /   # «отрезает» путь /api перед отправкой в backend
+spec:
+  ingressClassName: public          # ВАЖНО для microk8s: контроллер аддона работает с этим классом
+  rules:
+    - http:
+        paths:
+          - path: /                 # всё, что не попало под другие правила
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend-service
+                port:
+                  number: 80
+          - path: /api              # запросы с /api уходят в backend
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-service
+                port:
+                  number: 80
+```
