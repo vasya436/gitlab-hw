@@ -158,3 +158,98 @@ spec:
       targetPort: 80
       nodePort: 30080              # порт наружу; если не указать — Kubernetes назначит случайный из диапазона 30000–32767
 ```
+## **Задание 2: Настройка Ingress**
+### **Задача**
+Развернуть два приложения (`frontend` и `backend`) и обеспечить доступ к ним через **Ingress** по разным путям.
+
+### **Шаги выполнения**
+1. **Развернуть два Deployment**:
+   - `frontend` (образ `nginx`).
+   - `backend` (образ `wbitt/network-multitool`).
+2. **Создать Service** для каждого приложения.
+3. **Включить Ingress-контроллер**:
+```bash
+ microk8s enable ingress
+   ```
+4. **Создать Ingress**, который:
+   - Открывает `frontend` по пути `/`.
+   - Открывает `backend` по пути `/api`.
+5. **Проверить доступность**:
+```bash
+ curl <host>/
+ curl <host>/api
+   ```
+ или через браузер.
+
+### **Что сдать на проверку**
+- Манифесты:
+  - `deployment-frontend.yaml`
+  - `deployment-backend.yaml`
+  - `service-frontend.yaml`
+  - `service-backend.yaml`
+  - `ingress.yaml`
+- Скриншоты проверки доступа (`curl` или браузер).
+
+---
+## Шаблоны манифестов с учебными комментариями
+
+### **1. Deployment (nginx + multitool)**
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: # ПРИМЕР: "multi-container-app"
+spec:
+  replicas: # ЗАДАНИЕ: Укажите количество реплик
+  selector:
+    matchLabels:
+      app: # ДОПОЛНИТЕ: Метка для селектора
+  template:
+    metadata:
+      labels:
+        app: # ПОВТОРИТЕ метку из selector.matchLabels
+    spec:
+      containers:
+ - name: # ЗАДАНИЕ: Название первого контейнера
+        image: nginx
+        ports:
+ - containerPort: 80
+ - name: multitool
+        image: wbitt/network-multitool
+        ports:
+ - containerPort: 8080
+        env:
+ - name: HTTP_PORT
+          value: "8080" # КЛЮЧЕВОЙ МОМЕНТ: Порт должен совпадать с containerPort
+```
+### **2. Ingress (для frontend и backend)**
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: # ЗАДАНИЕ: Придумайте имя, допустим example-ingress
+  annotations:  # ВАЖНО: Эта аннотация нужна для rewrite правил
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  rules:
+ - http:
+      paths:
+ - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: # УКАЖИТЕ: Имя frontend Service
+            port:
+              number: 80
+ - path: /api # КЛЮЧЕВОЙ ПУТЬ: API endpoint
+        pathType: Prefix
+        backend:
+          service:
+            name: # УКАЖИТЕ: Имя backend Service
+            port:
+              number: 80
+```
+![Таблица users внутри шарда 05](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table05.png)
+
