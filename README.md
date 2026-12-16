@@ -78,5 +78,83 @@
   ![Таблица users внутри шарда 03](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table03.png)
   ![Таблица users внутри шарда 04](https://github.com/vasya436/gitlab-hw/raw/main/img/shard-users-table04.png)
 
+# Deployment: multi-container-app
 
----
+Манифест Kubernetes Deployment с двумя контейнерами: **nginx** и **network-multitool**.
+
+## Манифест
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: multi-container-app
+  labels:
+    app: multi-container-app
+spec:
+  replicas: 3                      # три реплики, как в задании
+  selector:
+    matchLabels:
+      app: multi-container-app     # должен совпадать с labels выше — так Deployment находит свои поды
+  template:
+    metadata:
+      labels:
+        app: multi-container-app
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+          ports:
+            - containerPort: 80
+        - name: multitool
+          image: wbitt/network-multitool:latest
+          env:
+            - name: HTTP_PORT      # переводим веб-сервер multitool на порт 8080
+              value: "8080"
+          ports:
+            - containerPort: 8080
+```
+# Service: multi-container-service
+
+ClusterIP-сервис для доступа к подам `multi-container-app` внутри кластера.
+
+## Манифест
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: multi-container-service
+spec:
+  type: ClusterIP                  # доступ только внутри кластера
+  selector:
+    app: multi-container-app       # тот же лейбл, что у подов Deployment
+  ports:
+    - name: nginx
+      port: 9001                   # порт, по которому обращаются ВНУТРИ кластера
+      targetPort: 80               # порт, на котором реально слушает nginx в контейнере
+    - name: multitool
+      port: 9002
+      targetPort: 8080             # порт веб-сервера multitool
+```
+# Service: multi-container-nodeport
+
+NodePort-сервис — открывает доступ к подам `multi-container-app` снаружи кластера через порт ноды.
+
+## Манифест
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: multi-container-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: multi-container-app
+  ports:
+    - name: nginx
+      port: 8080                   # порт сервиса внутри кластера (может отличаться от nodePort)
+      targetPort: 80
+      nodePort: 30080              # порт наружу; если не указать — Kubernetes назначит случайный из диапазона 30000–32767
+```
