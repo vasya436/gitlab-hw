@@ -130,6 +130,293 @@ spec:
 ![Метрики шардирования в UI, скриншот 04](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-04.png)
 ![Метрики шардирования в UI, скриншот 05](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-05.png)
 ![Метрики шардирования в UI, скриншот 06](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-06.png)
+
+## Почему PV не освободился автоматически: политика Retain
+
+С PV связан параметр `persistentVolumeReclaimPolicy: Retain`. При удалении PVC Kubernetes не стирает данные и не освобождает том автоматически - PV остаётся «привязанным» к удалённой заявке (в `describe` это видно в поле `Claim: default/pvc-data`).
+
+Политика `Retain` говорит: «решение о судьбе данных принимает человек, а не кластер». Чтобы PV снова можно было использовать, пришлось бы вручную почистить у него `claimRef` - в лабе этого делать не нужно.
+
+Если бы политика была `Delete`, при удалении PVC Kubernetes попытался бы удалить и сам PV - но с `hostPath`-томом это работает не как с облачными дисками, поэтому для лабы `Retain` - правильный и наглядный выбор.
+
 ![Метрики шардирования в UI, скриншот 07](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-07.png)
 
+## Почему файл уцелел
+
+`hostPath` - это просто обычная директория на диске ноды, которую мы создали руками командой `mkdir`. Kubernetes не «владеет» этой папкой и ничего с ней не делает ни при создании PV, ни при его удалении - PV был лишь объектом-ссылкой на неё. Поэтому удалили объект в кластере, а данные на диске остались.
+
+**Главный практический вывод задания:** PV/PVC отделяют данные от жизненного цикла пода (в отличие от `emptyDir` из задания 1), а `hostPath`-том живёт даже дольше, чем сам PV.
+
+## Манифесты: PV и PVC
+
+### PV — сам «диск»: папка на ноде
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-data
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /mnt/data
+```
+
+### PVC — «заявка» приложения на этот диск
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+```
+### Deployment: pv-app
+
+Манифест описывает Deployment с двумя контейнерами, которые используют общие данные через PVC `pvc-data` (вместо `emptyDir` из задания 1):
+
+- **busybox** — пишет текущую дату в `/data/log.txt` каждые 5 секунд.
+- **multitool** (`wbitt/network-multitool`) — читает данные из того же тома.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pv-app
+  labels:
+    app: pv-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pv-app
+  template:
+    metadata:
+      labels:
+        app: pv-app
+    spec:
+      containers:
+        # busybox — ПИШЕТ в общий том каждые 5 секунд
+        - name: busybox
+          image: busybox:1.36
+          command: ["/bin/sh", "-c"]
+          args:
+            - while true; do date >> /data/log.txt; echo "wrote to log"; sleep 5; done
+          volumeMounts:
+            - name: data-volume
+              mountPath: /data
+
+        # multitool — ЧИТАЕТ из общего тома
+        - name: multitool
+          image: wbitt/network-multitool
+          env:
+            - name: HTTP_PORT
+              value: "8080"
+          volumeMounts:
+            - name: data-volume
+              mountPath: /data
+
+      # Тот самый PVC вместо emptyDir
+      volumes:
+        - name: data-volume
+          persistentVolumeClaim:
+            claimName: pvc-data
+```
+
 ------
+
+## Задание 3. StorageClass
+### Задача
+Создать Deployment приложения, использующего PVC, созданный на основе StorageClass.
+
+### Шаги выполнения
+
+1. Создать Deployment приложения, состоящего из контейнеров busybox и multitool, использующего созданный ранее PVC.
+2. Создать SC и PVC для подключения папки на локальной ноде, которая будет использована в поде.
+3. Продемонстрировать, что контейнер multitool может читать данные из файла в смонтированной директории, в который busybox записывает данные каждые 5 секунд.
+
+### Что сдать на проверку
+- Манифесты:
+  - `sc.yaml`
+- Скриншоты:
+  - каждый шаг выполнения задания, начиная с шага 2
+---
+## Шаблоны манифестов с учебными комментариями
+### 1. Deployment (containers-data-exchange.yaml)
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-exchange
+spec:
+  replicas: # ЗАДАНИЕ: Укажите количество реплик
+  selector:
+    matchLabels:
+      app: # ДОПОЛНИТЕ: Метка для селектора
+      template:
+    metadata:
+      labels:
+        app: # ПОВТОРИТЕ: Метка из selector.matchLabels
+    spec:
+      containers:
+      - name: # ДОПОЛНИТЕ: Имя первого контейнера
+        image: busybox
+        command: ["/bin/sh", "-c"] 
+        args: ["echo $(date) > путь_к_файлу; sleep 3600"] # КЛЮЧЕВОЕ: Команда записи данных в файл в директории из секции volumeMounts контейнера
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем эфемерного хранилища, объявленного на уровне пода.
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования эфемерного хранилища внутри контейнера 1
+      - name: # ДОПОЛНИТЕ: Имя второго контейнера
+        image: busybox
+        command: ["/bin/sh", "-c"]
+        args: ["tail -f путь_к_файлу"] # КЛЮЧЕВОЕ: Команда для чтения данных из файла, расположенного в директории, указанной в volumeMounts контейнера
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем эфемерного хранилища, объявленного на уровне пода
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования эфемерного хранилища внутри контейнера 2
+      volumes:
+      - name: # ДОПОЛНИТЕ: Имя монтируемого раздела эфемерного хранилища
+        emptyDir: {} # ИНФОРМАЦИЯ: Определяем эфемерное хранилище, которое работает только внутри пода
+```
+### 2. Deployment (pv-pvc.yaml)
+```yaml
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: # ДОПОЛНИТЕ: Имя хранилища
+spec:
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: # КЛЮЧЕВОЕ: Путь к директории на ноде (хосте, на котором развёрнут кластер)
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: # ДОПОЛНИТЕ: Имя PVC
+spec:
+  volumeName: # ДОПОЛНИТЕ: Имя PV, к которому будет привязан PVC, должен совпадать с созданным ранее PV
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+    resources:
+    requests:
+      storage: # ДОПОЛНИТЕ: Какой объём хранилища вы хотите передать в контейнер. Должно быть меньше или равно параметру storage из PV
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-exchange-pvc
+spec:
+  replicas: # ЗАДАНИЕ: Укажите количество реплик
+  selector:
+    matchLabels:
+      app: # ДОПОЛНИТЕ: Метка для селектора
+  template:
+    metadata:
+      labels:
+        app: # ПОВТОРИТЕ: Метка из selector.matchLabels
+    spec:
+      containers:
+      - name: # ДОПОЛНИТЕ: Имя первого контейнера
+        image: busybox
+        command: ["/bin/sh", "-c"] 
+        args: ["echo $(date) > путь_к_файлу; sleep 3600"] # КЛЮЧЕВОЕ: Команда записи данных в файл в директории из секции volumeMounts контейнера 
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем хранилища, объявленного на уровне пода
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования хранилища внутри контейнера 1
+      - name: # ДОПОЛНИТЕ: Имя второго контейнера
+      image: busybox
+        command: ["/bin/sh", "-c"]
+        args: ["tail -f путь_к_файлу"] # КЛЮЧЕВОЕ: Команда для чтения данных из файла, расположенного в директории, указанной в volumeMounts контейнера
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем хранилища, объявленного на уровне пода
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования хранилища внутри контейнера 2
+      volumes:
+      - name: # ДОПОЛНИТЕ: Имя монтируемого раздела хранилища
+        persistentVolumeClaim:
+          claimName: # КЛЮЧЕВОЕ: Совпадает с именем PVC объявленного ранее
+```
+### 3. Deployment (sc.yaml)
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: # ДОПОЛНИТЕ: Имя StorageClass
+provisioner: kubernetes.io/no-provisioner # ИНФОРМАЦИЯ: Нет автоматического развёртывания
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: # ДОПОЛНИТЕ: Имя PVC
+spec:
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  resources:
+  requests:
+      storage: # ДОПОЛНИТЕ: Какой объем хранилища вы хотите передать в контейнер. Должно быть меньше или равно параметру storage из PV
+  storageClassName: # ДОПОЛНИТЕ: Имя StorageClass. Должно совпадать с объявленным ранее
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-exchange-sc
+spec:
+  replicas: # ЗАДАНИЕ: Укажите количество реплик
+  selector:
+    matchLabels:
+      app: # ДОПОЛНИТЕ: Метка для селектора
+  template:
+    metadata:
+      labels:
+        app: # ПОВТОРИТЕ: Метка из selector.matchLabels
+    spec:
+      containers:
+      - name: # ДОПОЛНИТЕ: Имя первого контейнера
+        image: busybox
+        command: ["/bin/sh", "-c"] 
+        args: ["echo $(date) > путь_к_файлу; sleep 3600"] # КЛЮЧЕВОЕ: Команда для чтения данных из файла, расположенного в директории, указанной в volumeMounts контейнера
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем хранилища, объявленного на уровне пода
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования хранилища внутри контейнера 1
+      - name: # ДОПОЛНИТЕ: Имя второго контейнера
+        image: busybox
+         args: ["tail -f путь_к_файлу"] # КЛЮЧЕВОЕ: Команда для чтения данных из файла, расположенного в директории, указанной в volumeMounts контейнера
+        volumeMounts:
+        - name: # ДОПОЛНИТЕ: Имя монтируемого раздела. Должно совпадать с именем хранилища, объявленного на уровне пода
+          mountPath: # КЛЮЧЕВОЕ: Путь монтирования хранилища внутри контейнера 2
+      volumes:
+      - name: # ДОПОЛНИТЕ: Имя монтируемого раздела хранилища
+        persistentVolumeClaim:
+          claimName: # КЛЮЧЕВОЕ: Совпадает с именем PVC объявленного ранее
+```
+
+## **Правила приёма работы**
+1. Домашняя работа оформляется в своём Git-репозитории в файле README.md. Выполненное домашнее задание пришлите ссылкой на .md-файл в вашем репозитории.
+2. Файл README.md должен содержать скриншоты вывода необходимых команд `kubectl`, скриншоты результатов, пояснения.
+3. Репозиторий должен содержать тексты манифестов или ссылки на них в файле README.md.
+
+## **Критерии оценивания задания**
+1. Зачёт: Все задачи выполнены, манифесты корректны, есть доказательства работы (скриншоты) и пояснения по заданию 2.
+2. Доработка (на доработку задание направляется 1 раз): основные задачи выполнены, при этом есть ошибки в манифестах или отсутствуют проверочные скриншоты.
+3. Незачёт: работа выполнена не в полном объёме, есть ошибки в манифестах, отсутствуют проверочные скриншоты. Все попытки доработки израсходованы (на доработку работа направляется 1 раз). Этот вид оценки используется крайне редко.
+
+## **Срок выполнения задания**  
+1. 5 дней на выполнение задания.
+2. 5 дней на доработку задания (в случае направления задания на доработку).
+
