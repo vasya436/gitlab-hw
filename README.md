@@ -411,4 +411,94 @@ spec:
 ![Метрики шардирования в UI, скриншот 10](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-10.png)
 ![Метрики шардирования в UI, скриншот 11](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-11.png)
 
+## Манифесты: StorageClass, PV, PVC и Deployment
 
+Манифест описывает четыре объекта:
+
+1. **StorageClass** — «посредник» между заявками и хранилищем, без автоматического развёртывания (`no-provisioner`).
+2. **PV** — папка на локальной ноде, обязательно со ссылкой на StorageClass.
+3. **PVC** — заявка приложения, созданная на основе StorageClass.
+4. **Deployment** — busybox (пишет) и multitool (читает) через общий том.
+
+```yaml
+# 1. StorageClass — «посредник» между заявками и хранилищем
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: sc-data
+provisioner: kubernetes.io/no-provisioner # ИНФОРМАЦИЯ: нет автоматического развёртывания
+volumeBindingMode: WaitForFirstConsumer
+
+---
+# 2. PV — папка на локальной ноде
+# ВАЖНО: PV обязательно указывает storageClassName, иначе SC его «не увидит»
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-sc
+spec:
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: sc-data
+  hostPath:
+    path: /mnt/data-sc
+
+---
+# 3. PVC — заявка приложения, созданная НА ОСНОВЕ StorageClass
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-sc
+spec:
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: sc-data
+
+---
+# 4. Deployment с busybox (пишет) и multitool (читает)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-exchange-sc
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: data-exchange-sc
+  template:
+    metadata:
+      labels:
+        app: data-exchange-sc
+    spec:
+      containers:
+      - name: busybox
+        image: busybox:1.36
+        command: ["/bin/sh", "-c"]
+        args:
+          - while true; do date >> /data/log.txt; echo "wrote to log"; sleep 5; done
+        volumeMounts:
+        - name: sc-volume
+          mountPath: /data
+      - name: multitool
+        image: wbitt/network-multitool
+        env:
+        - name: HTTP_PORT
+          value: "8080"
+        command: ["/bin/sh", "-c"]
+        args: ["tail -f /data/log.txt"]
+        volumeMounts:
+        - name: sc-volume
+          mountPath: /data
+      volumes:
+      - name: sc-volume
+        persistentVolumeClaim:
+          claimName: pvc-sc
+```
