@@ -126,4 +126,10 @@ spec:
 - Описания:
   - объяснение наблюдаемого поведения ресурсов в двух последних шагах.
 
+![Метрики шардирования в UI, скриншот 03](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-03.png)
+![Метрики шардирования в UI, скриншот 04](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-04.png)
+![Метрики шардирования в UI, скриншот 05](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-05.png)
+![Метрики шардирования в UI, скриншот 06](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-06.png)
+![Метрики шардирования в UI, скриншот 07](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-07.png)
+
 ------
