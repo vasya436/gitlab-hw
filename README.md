@@ -162,3 +162,6 @@ spec:
 
 
 ------
+
+![Метрики шардирования в UI, скриншот 01](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-shard-metrics-01.png)
+
