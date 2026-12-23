@@ -161,4 +161,67 @@ spec:
 ```
 ![Метрики шардирования в UI, скриншот 01](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-shard-metrics-01.png)
 
+## **Задание 2: Настройка HTTPS с Secrets**  
+### **Задача**  
+Развернуть приложение с доступом по HTTPS, используя самоподписанный сертификат.
 
+### **Шаги выполнения**  
+1. **Сгенерировать SSL-сертификат**
+```bash
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout tls.key -out tls.crt -subj "/CN=myapp.example.com"
+```
+2. **Создать Secret**
+3. **Настроить Ingress**
+4. **Проверить HTTPS-доступ**
+
+### **Что сдать на проверку**  
+- Манифесты:
+  - `secret-tls.yaml`
+  - `ingress-tls.yaml`
+- Скриншот вывода `curl -k`
+
+---
+
+### Манифест Secret для HTTPS (заглушки вместо чувствительных данных)
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: myapp-tls
+  labels:
+    app: web
+type: kubernetes.io/tls
+data:
+  # В реальном кластере сюда нужно подставить base64-кодированные данные.
+  # Для лабораторной работы НЕ коммитьте реальные ключи в Git.
+  tls.crt: <BASE64-ОТ-СОДЕРЖИМОГО-ФАЙЛА-tls.crt>
+  tls.key: <BASE64-ОТ-СОДЕРЖИМОГО-ФАЙЛА-tls.key>
+```
+### Манифест Ingress с поддержкой HTTPS
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: example-ingress-tls
+  labels:
+    app: web
+spec:
+  tls:
+    - hosts:
+        - myapp.example.com
+      secretName: myapp-tls
+  rules:
+    - host: myapp.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-service
+                port:
+                  number: 80
+```
