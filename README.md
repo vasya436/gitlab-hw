@@ -63,8 +63,7 @@
 - Скриншот вывода `curl` или браузера
 
 ------
-
-   манифест ConfigMap:
+## Манифест ConfigMap
 
 ```yaml
 apiVersion: v1
@@ -85,9 +84,9 @@ data:
       <p>Стенд: microk8s, лабораторная работа по ConfigMaps.</p>
     </body>
     </html>
-    
-------
-Манифест Deployment для приложения с двумя контейнерами (nginx + multitool):
+```
+
+## Манифест Deployment для приложения с двумя контейнерами (nginx + multitool)
 
 ```yaml
 apiVersion: apps/v1
@@ -143,9 +142,9 @@ spec:
         - name: web-content
           configMap:
             name: nginx-web
+```
 
-------
-Манифест Service для доступа к приложению:
+## Манифест Service для доступа к приложению
 
 ```yaml
 apiVersion: v1
@@ -159,9 +158,4 @@ spec:
     - port: 80
       targetPort: 80
   type: ClusterIP
-
-
-------
-
-![Метрики шардирования в UI, скриншот 01](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-shard-metrics-01.png)
-
+```
