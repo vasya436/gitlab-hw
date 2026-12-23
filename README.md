@@ -226,3 +226,167 @@ spec:
                   number: 80
 ```
 ![Метрики шардирования в UI, скриншот 20](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-20.png)
+
+---
+## **Задание 3: Настройка RBAC**  
+### **Задача**  
+Создать пользователя с ограниченными правами (только просмотр логов и описания подов).
+
+### **Шаги выполнения**  
+1. **Включите RBAC в microk8s**
+```bash
+microk8s enable rbac
+```
+2. **Создать SSL-сертификат для пользователя**
+```bash
+openssl genrsa -out developer.key 2048
+openssl req -new -key developer.key -out developer.csr -subj "/CN={ИМЯ ПОЛЬЗОВАТЕЛЯ}"
+openssl x509 -req -in developer.csr -CA {CA серт вашего кластера} -CAkey {CA ключ вашего кластера} -CAcreateserial -out developer.crt -days 365
+```
+3. **Создать Role (только просмотр логов и описания подов) и RoleBinding**
+4. **Проверить доступ**
+
+### **Что сдать на проверку**  
+- Манифесты:
+  - `role-pod-reader.yaml`
+  - `rolebinding-developer.yaml`
+- Команды генерации сертификатов
+- Скриншот проверки прав (`kubectl get pods --as=developer`)
+
+---
+## Шаблоны манифестов с учебными комментариями
+### **1. Deployment с ConfigMap (nginx + multitool)**
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web-app
+  template:
+    metadata:
+      labels:
+        app: web-app
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: nginx-config # ПОДКЛЮЧЕНИЕ ConfigMap
+          mountPath: /etc/nginx/conf.d
+           volumes:
+      - name: nginx-config
+        configMap:
+          name: nginx-config # УКАЖИТЕ имя созданного ConfigMap
+```
+### **2. ConfigMap для веб-страницы**
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-content # ИЗМЕНИТЕ: Укажите имя ConfigMap
+  namespace: default # ОПЦИОНАЛЬНО: Укажите namespace, если не default
+data:
+  # КЛЮЧЕВОЙ МОМЕНТ: index.html будет подключен как файл
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Страница из ConfigMap</title> # ИЗМЕНИТЕ: Заголовок страницы
+    </head>
+    <body>
+      <h1>Привет от Kubernetes!</h1> # ДОБАВЬТЕ: Свой контент страницы
+    </body>
+    </html>
+```
+### **3. Secret для TLS-сертификата**
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tls-secret # ИЗМЕНИТЕ при необходимости
+type: kubernetes.io/tls
+data:
+  tls.crt: # ЗАМЕНИТЕ на base64-код сертификата (cat tls.crt | base64 -w 0)
+  tls.key: # ЗАМЕНИТЕ на base64-код ключа (cat tls.key | base64 -w 0)
+```
+### **4. Role для просмотра подов**
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-viewer # ИЗМЕНИТЕ: Название роли
+  namespace: default # ВАЖНО: Role работает только в указанном namespace
+rules:
+- apiGroups: [""] # КЛЮЧЕВОЙ МОМЕНТ: "" означает core API group
+  resources: # РАЗРЕШЕННЫЕ РЕСУРСЫ:
+    - pods # Доступ к просмотру подов
+    - pods/log # Доступ к логам подов
+  verbs: # РАЗРЕШЕННЫЕ ДЕЙСТВИЯ:
+    - get # Просмотр отдельных подов
+    - list # Список всех подов
+    - watch # Мониторинг изменений
+    - describe # Просмотр деталей
+# ДОПОЛНИТЕЛЬНО: Можно добавить больше правил для других ресурсов
+```
+---
+
+## **Правила приёма работы**
+1. Домашняя работа оформляется в своём Git-репозитории в файле README.md. Выполненное домашнее задание пришлите ссылкой на .md-файл в вашем репозитории.
+2. Файл README.md должен содержать:
+   - Скриншоты вывода команд `kubectl`
+   - Скриншоты результатов выполнения
+   - Тексты манифестов или ссылки на них
+3. Для заданий с TLS приложите команды генерации сертификатов
+
+## **Критерии оценивания задания**
+1. Зачёт: Все задачи выполнены, манифесты корректны, есть доказательства работы (скриншоты).
+2. Доработка (на доработку задание направляется 1 раз): основные задачи выполнены, при этом есть ошибки в манифестах или отсутствуют проверочные скриншоты.
+3. Незачёт: работа выполнена не в полном объёме, есть ошибки в манифестах, отсутствуют проверочные скриншоты. Все попытки доработки израсходованы (на доработку работа направляется 1 раз). Этот вид оценки используется крайне редко.
+
+## **Срок выполнения задания**  
+1. 5 дней на выполнение задания.
+2. 5 дней на доработку задания (в случае направления задания на доработку).
+
+### Манифест Role для просмотра подов и их логов
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-viewer
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+    verbs:
+      - get
+      - list
+      - watch
+---
+
+### Манифест RoleBinding для привязки прав к пользователю
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pod-viewer-binding
+  namespace: default
+subjects:
+  - kind: User
+    name: developer
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: pod-viewer
+  apiGroup: rbac.authorization.k8s.io
+---
+
