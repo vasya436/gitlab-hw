@@ -84,7 +84,6 @@ data:
     </body>
     </html>
     
-------
 
 Манифест Deployment для приложения с двумя контейнерами (nginx + multitool):
 
