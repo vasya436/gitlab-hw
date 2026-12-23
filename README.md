@@ -62,6 +62,8 @@
   - `configmap-web.yaml`
 - Скриншот вывода `curl` или браузера
 
+------
+
    манифест ConfigMap:
 
 ```yaml
@@ -84,7 +86,7 @@ data:
     </body>
     </html>
     
-
+------
 Манифест Deployment для приложения с двумя контейнерами (nginx + multitool):
 
 ```yaml
@@ -142,7 +144,7 @@ spec:
           configMap:
             name: nginx-web
 
-
+------
 Манифест Service для доступа к приложению:
 
 ```yaml
@@ -159,4 +161,4 @@ spec:
   type: ClusterIP
 
 
----
+------
