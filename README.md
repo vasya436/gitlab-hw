@@ -83,6 +83,8 @@ data:
       <p>Стенд: microk8s, лабораторная работа по ConfigMaps.</p>
     </body>
     </html>
+    
+------
 
 Манифест Deployment для приложения с двумя контейнерами (nginx + multitool):
 
