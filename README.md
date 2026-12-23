@@ -225,3 +225,4 @@ spec:
                 port:
                   number: 80
 ```
+![Метрики шардирования в UI, скриншот 20](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-20.png)
