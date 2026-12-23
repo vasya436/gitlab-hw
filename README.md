@@ -372,7 +372,7 @@ rules:
       - watch
 ---
 
-### Манифест RoleBinding для привязки прав к пользователю
+## Манифест RoleBinding для привязки прав к пользователю
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -388,5 +388,9 @@ roleRef:
   kind: Role
   name: pod-viewer
   apiGroup: rbac.authorization.k8s.io
----
+```
+
+![Метрики шардирования в UI, скриншот 21](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-21.png)
+![Метрики шардирования в UI, скриншот 22](https://github.com/vasya436/gitlab-hw/raw/main/img/ui-metrics-22.png)
+
 
